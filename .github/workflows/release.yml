@@ -38,7 +38,7 @@ jobs:
 
   assets:
     name: Assets
-    needs: [ci, version]
+    needs: [version]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -68,7 +68,7 @@ jobs:
 
   image:
     name: Image
-    needs: [ci, version, assets]
+    needs: [version, assets]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -174,7 +174,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, assets, image]
+    needs: [ci, version, assets, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -249,14 +249,27 @@ jobs:
         env:
           NAMES: ${{ steps.names.outputs.names }}
         run: |
-          for name in $NAMES; do
-            skopeo copy --all --preserve-digests oci-archive:release/homer-image.tar "docker://$name@$DIGEST"
-            pushed=$(docker buildx imagetools inspect --raw "$name@$DIGEST" | sha256sum | cut -d' ' -f1)
+          push() {
+            skopeo copy --all --preserve-digests oci-archive:release/homer-image.tar "docker://$1@$DIGEST"
+            pushed=$(docker buildx imagetools inspect --raw "$1@$DIGEST" | sha256sum | cut -d' ' -f1)
             if [ "sha256:$pushed" != "$DIGEST" ]; then
-              echo "::error title=Push::$name@$DIGEST holds sha256:$pushed"
-              exit 1
+              echo "::error title=Push::$1@$DIGEST holds sha256:$pushed"
+              return 1
             fi
+          }
+          read -ra names <<< "$NAMES"
+          for i in "${!names[@]}"; do
+            push "${names[i]}" > "$RUNNER_TEMP/push-$i.log" 2>&1 &
+            pids[i]=$!
           done
+          failed=0
+          for i in "${!names[@]}"; do
+            wait "${pids[i]}" || failed=1
+            echo "::group::${names[i]}"
+            cat "$RUNNER_TEMP/push-$i.log"
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - name: Attest the image's provenance
         id: image-provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
