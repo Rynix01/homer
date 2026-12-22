@@ -15,11 +15,13 @@ Available services are located in `src/components/`:
 - [Common options](#common-options)
 - [AdGuard Home](#adguard-home)
 - [Authelia](#authelia)
+- [Bazarr](#bazarr)
 - [Beszel](#beszel)
 - [CopyToClipboard](#copy-to-clipboard)
 - [Docuseal](#docuseal)
 - [Docker Socket Proxy](#docker-socket-proxy)
 - [Emby / Jellyfin](#emby--jellyfin)
+- [EVCC](#evcc)
 - [FreshRSS](#freshrss)
 - [Gatus](#gatus)
 - [Gitea / Forgejo](#gitea--forgejo)
@@ -30,6 +32,7 @@ Available services are located in `src/components/`:
 - [Home Assistant](#home-assistant)
 - [Immich](#immich)
 - [Jellystat](#jellystat)
+- [JSON](#json)
 - [Lidarr, Prowlarr, Sonarr, Readarr and Radarr](#lidarr-prowlarr-sonarr-readarr-and-radarr)
 - [LibrisLog](#librislog)
 - [Linkding](#linkding)
@@ -67,6 +70,7 @@ Available services are located in `src/components/`:
 - [Traefik](#traefik)
 - [Transmission](#transmission)
 - [TrueNas Scale](#truenas-scale)
+- [UniFi](#unifi)
 - [Uptime Kuma](#uptime-kuma)
 - [Vaultwarden](#vaultwarden)
 - [Wallabag](#wallabag)
@@ -98,7 +102,7 @@ If a subtitle is provided, (using the `subtitle` configuration key), **it will o
 
 Every smart card uses the same layout: icon, name and subtitle, a **status chip** on the right, **badges** along the top, and the `quick` links and `tag` sharing the bottom. A card only shows the parts it has data for.
 
-- **Status chip**: green is healthy, red down, amber needs attention, pulsing green busy, grey unknown. Nothing shows until the first request settles.
+- **Status chip**: green is healthy, red down, amber needs attention, pulsing green busy, pulsing blue maintenance, grey unknown. Nothing shows until the first request settles.
 - **Badges**: blue activity, green healthy totals, amber warnings, red errors, purple a secondary count, grey a plain total. Zero is hidden, and `?` means the API was unreachable. Hover one for its meaning. Counts above 99 read `99+`, unless the exact figure matters (a photo library, a device total).
 
 Badges are removed with the `hide` option, using the keys listed in each service's section below. Every card that talks to an API also offers `serverError`, for the `?` badge.
@@ -140,6 +144,21 @@ Displays who is signed in to [Authelia](https://www.authelia.com/): the account'
 ```
 
 The card checks the Authelia session of the browser viewing Homer, so Authelia has to be under the same domain as Homer: on a subpath (`endpoint: /authelia`), or on a subdomain such as `auth.` next to `homer.`. On a subdomain, set `useCredentials: true`, otherwise the session cookie isn't sent and the card always shows `signed out`. Authelia doesn't send CORS headers itself, so the reverse proxy in front of it has to add `Access-Control-Allow-Origin` with Homer's exact origin (not `*`) and `Access-Control-Allow-Credentials: true`, on error responses as well.
+
+## Bazarr
+
+Displays the [Bazarr](https://www.bazarr.media) version, with badges counting missing subtitles and warnings (health issues and throttled providers).
+
+```yaml
+- name: "Bazarr"
+  type: "Bazarr"
+  logo: "assets/tools/sample.png"
+  url: https://my-service.url
+  apikey: "<---insert-api-key-here--->"
+  hide: [] # Optional: badges to hide: "missing", "warnings", "serverError".
+```
+
+**API Key** and **CORS**: both are in Bazarr under **Settings > Application > General > Security**. Turn on **Enable CORS headers**, unless Bazarr shares Homer's origin behind a reverse proxy.
 
 ## Beszel
 
@@ -216,6 +235,24 @@ The `libraryType` configuration let you choose which stats to show.
 ```
 
 Jellyfin 12 disables legacy authorization on upgrade, which stops the `X-Emby-Token` header this card sends by default from being accepted. The card detects the server version and sends `Authorization: MediaBrowser Token="..."` instead, which works on every Jellyfin release. Emby is unaffected and keeps the default. Set `legacyAuth` to override that detection on a server configured to accept only one of them.
+
+## EVCC
+
+Displays power data from [EVCC](https://evcc.io/). The subtitle shows solar (PV), home, battery (negative while charging) and grid power (negative while exporting), then the grid's CO₂ intensity when EVCC returns a numeric `tariffCo2` value. CO₂ appears automatically; make sure `"co2"` is not in `hide`. Values that don't fit end with "…". The badge shows the battery's state of charge.
+
+```yaml
+- name: "EVCC"
+  type: "Evcc"
+  icon: "fas fa-solar-panel"
+  url: https://evcc.example.com # Card link and API base URL
+  # endpoint: https://evcc-api.example.com # Optional: use a different API base URL
+  useCredentials: false # Optional: EVCC cross-origin requests should not send credentials
+  hide: [] # Optional: keys to hide: "pv", "home", "battery", "grid", "co2", "soc", "serverError"
+  kilowattConversionThreshold: 1000 # Optional (default: 1000): minimum W displayed as kW
+  updateIntervalMs: 30000 # Optional: refresh interval in milliseconds; false or 0 disables refresh
+```
+
+Since 0.320.0, EVCC's API sends no CORS headers, so Homer can only read it from the same origin, or through a reverse proxy that adds an `Access-Control-Allow-Origin` header. If EVCC is on another origin, leave `useCredentials` off (set it to `false` if `proxy.useCredentials` is on), and don't set `headers` on this item or in `proxy`; EVCC rejects credentials and custom headers.
 
 ## FreshRSS
 
@@ -306,6 +343,13 @@ Displays the number of outstanding messages and system health status.
 
 **API Token**: Use a **client token** (not an app token).
 
+**CORS**: When Gotify is on another origin than Homer, it needs two things:
+
+- Homer's origin in Gotify's CORS settings, for the messages.
+- A reverse proxy that adds an `Access-Control-Allow-Origin` header to `/health`, for the health status. Gotify's CORS settings don't apply there.
+
+Without the proxy, a card with an `apikey` still shows the messages, and whether Gotify answers.
+
 ## Healthchecks
 
 Displays status counts (up/down/grace) from your Healthchecks monitoring service.
@@ -390,6 +434,54 @@ Display the number of concurrent streams on your Jellyfin server.
 ```
 
 **API Key**: You can create an API key in the dashboard of you Jellystat server: settings/API Keys -> Add Key
+
+## JSON
+
+Shows values from any API that answers with JSON. For example cards, see [Tips & Tricks](tips-and-tricks.md#show-any-json-api-in-a-card):
+
+```yaml
+- name: "Homer"
+  type: "JSON"
+  icon: "fab fa-github"
+  url: "https://github.com/homer-dashboard/homer"
+  endpoint: "https://api.github.com/repos/homer-dashboard/homer" # Optional: the JSON to read, `url` by default
+  updateIntervalMs: 600000 # GitHub allows 60 requests an hour without a token
+  mapping:
+    subtitle: "{stargazers_count} stars, {forks_count} forks"
+    badges:
+      - value: "open_issues_count"
+        label: "Open issues and pull requests"
+```
+
+`mapping` takes three optional keys:
+
+- **`subtitle`**: a value, or a list of items shown side by side. Each item takes a `value` and an optional `icon` (as for the card `icon`). Items with nothing to show are left out.
+- **`badges`**: a list, each a `value` with an optional `label` (plain text, shown on hover), `tone` (`info` by default, `success`, `warning`, `danger`, `accent` or `neutral`), `cap` (`false`, or a ceiling such as `500`) and `showZero`.
+- **`status`**: a `value`, the states it maps to and a `label`. See below.
+
+**Values**, the status `label` included, are a field (`"forks_count"`) or text with `{field}` placeholders (`"{forks_count} forks"`):
+
+- Text without braces is always a field, so `"Healthy"` looks for a field called `Healthy`.
+- Text whose placeholders are all empty shows nothing.
+- Fields are read like the [message `mapping`](tips-and-tricks.md#mapping-fields): dots for nested fields and numbers for list positions (`workflow_runs.0.conclusion`). Keep them in quotes.
+- Only text, numbers and booleans are shown, always as text, never as HTML. Numbers are rounded to two decimals.
+- A list shows its number of items. `length` counts a list sent on its own.
+
+**`where`** goes next to any `value` and counts only the list items that match every field. Each field takes a value or a list of values: `where: { conclusion: ["failure", "timed_out"] }`. In the status, it also applies to the `label`.
+
+**`format`** goes next to any `value` and names a function from [`format.js`](https://github.com/homer-dashboard/homer/blob/main/src/utils/format.js), applied to each number or text it shows: `format: "displaySize"` turns `1073741824` into `1.00 GiB`. A list adds the function's other arguments: `format: ["displayTemperature", "°F"]`. In the status, it applies to the `label`. A badge whose value is `0` stays hidden unless `showZero` is set. See [a GitHub release](tips-and-tricks.md#a-github-release) for an example.
+
+**`status`** takes its state from `value`:
+
+- The first of the `online`, `warning`, `busy`, `maintenance`, `offline` and `unknown` lists holding the value wins.
+- An unlisted value reads offline when `online` is listed, online otherwise.
+- With no lists, `false`, `0`, an empty list and an empty or missing field read offline. Any other text reads online, `"false"` and `"0"` included.
+- Without `value`, the status shows whether the request succeeded.
+- The `label` defaults to the state. `status: "up"` is short for `value: "up"`.
+
+Keep badges and the status `label` short, like counts, versions or scores. Longer text belongs in the subtitle, which cuts off with an ellipsis.
+
+Apart from `where` and `format`, the card computes nothing. When you need more, have the API, or a small service in front of it, send the values ready to show. An integration that needs more logic than that deserves [a card of its own](development.md#custom-services).
 
 ## Lidarr, Prowlarr, Sonarr, Readarr and Radarr
 
@@ -1010,9 +1102,35 @@ Displays TrueNAS version.
   api_token: "<---insert-api-key-here--->"
 ```
 
+## UniFi
+
+Displays the [UniFi Network](https://ui.com/download/unifi) version and internet status, with badges counting connected clients and UniFi devices online, offline or in another state. Works with UniFi OS, pre-installed on a UniFi console or self-hosted with UniFi OS Server.
+
+```yaml
+- name: "UniFi"
+  type: "UniFi"
+  logo: "assets/tools/sample.png"
+  url: https://my-service.url
+  apikey: "<---insert-api-key-here--->"
+  site: "default" # Optional: the site's short name, as in /network/<site>/ in UniFi's address bar.
+  hide: [] # Optional: hides "clients", "online", "offline", "other", "internet", "serverError".
+```
+
+**API Key**: create a local key on the console, in UniFi Network under **Integrations**. A Site Manager API key from unifi.ui.com won't work.
+
+> [!WARNING]
+> A read-only key is recommended. Consoles can't create one directly yet, but a key follows its user's permissions:
+>
+> 1. Create a dedicated **Local Account Only** user with full admin access, as restricted users can't create API keys.
+> 2. Log in as that user and create the key under **Integrations**.
+> 3. From your own admin account, set that user's permissions to **Network: View Only** and **Control Plane: None**.
+
+**CORS**: UniFi OS only answers CORS requests from Ubiquiti's own sites, so Homer has to reach it through a reverse proxy: on Homer's origin (`endpoint: /unifi`), or one adding `Access-Control-Allow-Origin` with Homer's origin, on the `OPTIONS` preflight as well.
+
 ## Uptime Kuma
 
-Displays overall status, uptime percentage, and incident information from your Uptime Kuma status page.
+Displays overall status, uptime percentage, and incident information from your Uptime Kuma status page, or
+the status and uptime of a single monitor.
 
 ```yaml
 - name: "Uptime Kuma"
@@ -1025,6 +1143,19 @@ Displays overall status, uptime percentage, and incident information from your U
 `slug` selects which status page the card reads its status and uptime from. It does not affect where the
 card links to: as with any other service, that is whatever `url` is set to, which in most cases points at
 the status page.
+
+To show a single monitor on the card of the service it watches, set `monitorId` to the number in the
+monitor's Uptime Kuma url (`/dashboard/<id>`). The card then shows that monitor's status and 24-hour
+uptime. The monitor must be on the status page selected by the card's `slug`.
+
+```yaml
+- name: "Jenkins"
+  type: "UptimeKuma"
+  logo: "assets/tools/sample.png"
+  url: https://jenkins.my-service.url
+  endpoint: https://uptime-kuma.my-service.url
+  monitorId: 12
+```
 
 > [!IMPORTANT]
 > **Potentially breaking change**: on version `26.04.2` and earlier, this card rewrote `url` and always
@@ -1048,6 +1179,9 @@ the status page.
 >   landing on the base url there, and leaves the Homer config untouched.
 
 **Requirements**: Uptime Kuma version `1.13.1` or later (for [multiple status pages support](https://github.com/louislam/uptime-kuma/releases/tag/1.13.1))
+
+**CORS**: Uptime Kuma's status page API sends no CORS headers, so Homer can only read it from the same origin,
+or through a reverse proxy that adds an `Access-Control-Allow-Origin` header.
 
 ## Vaultwarden
 

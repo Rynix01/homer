@@ -78,7 +78,7 @@ describe("features page", () => {
     ).toEqual({
       groupClass: true,
       groupLogo: true,
-      groups: ["Cards and links", "Smart card options"],
+      groups: ["Cards and links", "Smart card options", "Long subtitles"],
     });
   });
 
@@ -118,6 +118,45 @@ describe("features page", () => {
       noLink: true,
       copyButton: true,
     });
+  });
+
+  it("draws an SVG icon like a Font Awesome icon, in the same colour", async () => {
+    const look = (name) =>
+      page.evaluate((name) => {
+        const icon = [...document.querySelectorAll(".card")]
+          .find(
+            (card) => card.querySelector(".title")?.textContent.trim() === name,
+          )
+          .querySelector(".card-icon i");
+        const svg = getComputedStyle(icon, "::before");
+        const { width, height } = icon.getBoundingClientRect();
+        return {
+          size: `${width}x${height}`,
+          color: icon.classList.contains("icon-url")
+            ? svg.backgroundColor
+            : getComputedStyle(icon).color,
+          mask: svg.maskImage,
+        };
+      }, name);
+    const hovered = async (name) => {
+      await page
+        .locator(".card")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .hover();
+      const result = await look(name);
+      await page.mouse.move(0, 0);
+      return result;
+    };
+
+    const svg = await look("SVG icon");
+    const fontAwesome = await look("No link");
+
+    expect(svg.mask).toMatch(/^url\("data:image\/svg\+xml,/);
+    expect(svg.size).toBe(fontAwesome.size);
+    expect(svg.color).toBe(fontAwesome.color);
+    expect((await hovered("SVG icon")).color).toBe(
+      (await hovered("No link")).color,
+    );
   });
 
   it("switches logos and colours with the theme", async () => {
@@ -206,6 +245,43 @@ describe("features page", () => {
     ).not.toContainEqual(expect.stringMatching(/subscription/i));
   });
 
+  it("runs a long subtitle under the badges, but not into the status", async () => {
+    const cards = await page.evaluate(() =>
+      Object.fromEntries(
+        ["Healthchecks", "NetAlertX", "Traefik"].map((name) => {
+          const card = [...document.querySelectorAll(".card")].find(
+            (element) =>
+              element.querySelector(".title")?.textContent.trim() === name,
+          );
+          const box = (selector) =>
+            card.querySelector(selector)?.getBoundingClientRect().toJSON();
+          const subtitle = card.querySelector(".subtitle");
+          return [
+            name,
+            {
+              title: box(".title"),
+              subtitle: box(".subtitle"),
+              badges: box(".card-badges"),
+              status: box(".card-aside"),
+              cut: subtitle.scrollWidth > subtitle.clientWidth,
+            },
+          ];
+        }),
+      ),
+    );
+    for (const name of ["Healthchecks", "NetAlertX"]) {
+      const { title, subtitle, badges, cut } = cards[name];
+      expect(title.right).toBeLessThanOrEqual(badges.left);
+      expect(subtitle.right).toBeGreaterThan(badges.left);
+      expect(subtitle.top).toBeGreaterThanOrEqual(badges.bottom);
+      expect(cut).toBe(true);
+    }
+    const { subtitle, badges, status, cut } = cards.Traefik;
+    expect(subtitle.right).toBeGreaterThan(badges.left);
+    expect(subtitle.right).toBeLessThanOrEqual(status.left);
+    expect(cut).toBe(true);
+  });
+
   it("doesn't refresh smart cards on a quick return to the tab", async () => {
     const pings = await page.evaluate(() => {
       let hidden = true;
@@ -231,19 +307,24 @@ describe("features page", () => {
     expect(pings).toBe(0);
   });
 
-  it("focuses search on the hotkey and finds cards by keyword", async () => {
+  it("focuses search on the hotkey and finds cards by keyword, in their groups", async () => {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press("Shift");
     await page.waitForFunction(() => document.activeElement?.id === "search");
     await page.keyboard.type("reddit");
     const found = await page.waitForFunction(() => {
-      const titles = [...document.querySelectorAll(".card .title")].map(
-        (title) => title.textContent.trim(),
-      );
-      return !titles.includes("Styled card") && titles;
+      const shown = [
+        ...document.querySelectorAll(".group-title, .card .title"),
+      ].map((title) => title.textContent.trim());
+      return !shown.includes("Styled card") && shown;
     });
 
-    expect(await found.jsonValue()).toEqual(["Bookmark", "Search for reddit"]);
+    expect(await found.jsonValue()).toEqual([
+      "reddit",
+      "Cards and links",
+      "Bookmark",
+      "Search for reddit",
+    ]);
   });
 
   it("logs nothing", () => {
