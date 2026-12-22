@@ -112,8 +112,9 @@ When creating mock data for service components testing:
 ### Development Notes
 
 - Use `pnpm demo` to see every smart card on dummy data
+- Netlify's pull request previews serve the same demo pages, from a static build (`netlify.toml`)
 - Tests live in `tests/`, at the path of the file they cover (`src/utils/format.js` → `tests/utils/format.test.js`); `tests/setup.js` unmounts mounted components after each test, and `tests/components/services/cards.test.js` loads every card in `dummy-data/demo.yml` on its sample
-- `tests/e2e/` checks the demo pages in a real browser, one file per page (`demo`, `features`, `minimal`) plus `connectivity` and `service-worker`, sharing `helpers.js`; an option added to a demo page gets a check in that page's file
+- `tests/e2e/` checks the demo pages in a real browser, one file per page (`demo`, `features`, `minimal`, `walkxcode`) plus `connectivity` and `service-worker`, sharing `helpers.js`; an option added to a demo page gets a check in that page's file
 - CI checks every pull request with ESLint (no warnings allowed), `prettier --check .` and `pnpm test`
 - actionlint and zizmor audit the workflows
 - CodeQL scans the code weekly and on every pull request

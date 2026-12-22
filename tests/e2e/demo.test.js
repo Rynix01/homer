@@ -61,7 +61,7 @@ describe("demo page", () => {
       title: "Homer demo",
       logo: true,
       footer: "Homer demo: every card runs on mock data.",
-      links: ["Features", "Minimal", "Homer on GitHub (_blank)"],
+      links: ["Features", "Minimal", "Walkxcode", "Homer on GitHub (_blank)"],
       columns: true,
     });
   });
@@ -145,7 +145,7 @@ describe("demo page on a phone", () => {
     await page.tap(".navbar-brand a");
     await expect
       .poll(links)
-      .toEqual(["Features", "Minimal", "Homer on GitHub"]);
+      .toEqual(["Features", "Minimal", "Walkxcode", "Homer on GitHub"]);
   });
 
   it("keeps the last card clear of the footer", async () => {
