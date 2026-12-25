@@ -4,42 +4,12 @@
 
 <script>
 import service from "@/mixins/service.js";
+import { readJsonField } from "@/utils/json.js";
 
-const httpError = (response) =>
-  new Error(`Failed to fetch resource: (${response.status} error)`);
+const MCSRVSTAT_API = "https://api.mcsrvstat.us/3";
 
-// Each provider returns the server in the shape of mcsrvstat.us, the default.
-const PROVIDERS = {
-  mcsrvstat: {
-    url: "https://api.mcsrvstat.us/3",
-    async read(response) {
-      if (!response.ok) {
-        throw httpError(response);
-      }
-      return response.json();
-    },
-  },
-  mcapi: {
-    url: "https://mcapi.tr/api/v1/status",
-    async read(response) {
-      // An offline server is a 404 that still carries its JSON status.
-      const server =
-        response.ok || response.status === 404
-          ? await response.json().catch(() => null)
-          : null;
-      if (typeof server?.online !== "boolean") {
-        throw httpError(response);
-      }
-      return {
-        online: server.online,
-        icon: server.favicon,
-        players: server.players,
-        // Servers can put color codes in their version name.
-        version: server.version?.name?.replace(/§./g, "").trim(),
-      };
-    },
-  },
-};
+const text = (value) =>
+  typeof value === "string" ? value.replace(/§./g, "").trim() : null;
 
 // card-contract: off fetch -- a third-party public API, which rejects the proxy credentials and headers
 export default {
@@ -51,22 +21,21 @@ export default {
   }),
   computed: {
     online() {
-      return !this.serverError && this.server?.online === true;
+      return !this.serverError && this.field("online") === true;
     },
     displayItem() {
       const icon =
-        this.item.useServerIcon !== false && this.online && this.server.icon;
+        this.item.useServerIcon !== false && this.online && this.field("icon");
       return icon ? { ...this.item, logo: icon } : this.item;
     },
     subtitle() {
       if (!this.online) {
         return null;
       }
-      const { software, version, players } = this.server;
       return [
-        `${players?.online ?? 0}/${players?.max ?? 0} players`,
-        software,
-        version,
+        `${this.field("players.online") ?? 0}/${this.field("players.max") ?? 0} players`,
+        text(this.field("software")),
+        text(this.field("version")),
       ]
         .filter(Boolean)
         .join(" | ");
@@ -81,21 +50,27 @@ export default {
     },
   },
   methods: {
+    field(name) {
+      return readJsonField(this.server, this.item.mapping?.[name] ?? name);
+    },
     fetchData() {
       if (!this.requireConfig("host")) {
         return;
       }
-      const name = this.item.provider || "mcsrvstat";
-      const provider = PROVIDERS[name];
-      if (!provider) {
-        console.error(`Unknown Minecraft provider "${name}" in config.yml`);
-        this.serverError = true;
-        return;
-      }
-      const api = this.item.endpoint ? this.endpoint : provider.url;
+      const api = this.item.endpoint ? this.endpoint : MCSRVSTAT_API;
       return this.load(
         fetch(`${api}/${this.item.host}`)
-          .then((response) => provider.read(response))
+          .then((response) => {
+            const success = Array.isArray(this.item.successCodes)
+              ? this.item.successCodes.includes(response.status)
+              : response.ok;
+            if (!success) {
+              throw new Error(
+                `Failed to fetch resource: (${response.status} error)`,
+              );
+            }
+            return response.json();
+          })
           .then((server) => {
             this.server = server;
           }),

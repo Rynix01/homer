@@ -598,7 +598,7 @@ Requires Memos 26.10 or later. Older versions use a different API, and the card 
 
 ## Minecraft
 
-Displays the status of a Minecraft server, with its player count, software, version and icon, using the [mcsrvstat.us](https://mcsrvstat.us/) API or, optionally, [MCAPI.TR](https://mcapi.tr).
+Displays the status of a Minecraft server, with its player count, software, version and icon, using the [mcsrvstat.us](https://mcsrvstat.us/) API.
 
 ```yaml
 - name: "Minecraft"
@@ -607,10 +607,22 @@ Displays the status of a Minecraft server, with its player count, software, vers
   host: "mc.example.com" # The address you join with in Minecraft.
   url: https://my-service.url # Optional: the card's link, such as the server's website or a dashboard like Plan.
   useServerIcon: true # Optional: set to false to keep `logo` instead of the server's own icon.
-  provider: "mcsrvstat" # Optional: the status API, "mcsrvstat" (default) or "mcapi".
 ```
 
-The card sends the server address to the provider, a third-party service: mcsrvstat.us caches each result for 5 minutes, MCAPI.TR for 1 minute. It ignores `proxy`, `headers` and `useCredentials`, which a public API rejects. For a Bedrock server, set `endpoint: https://api.mcsrvstat.us/bedrock/3`, or with `provider: "mcapi"` add the Bedrock port to the host (`host: "mc.example.com:19132"`). `endpoint` can also point to any other API that answers in the same format as the provider. Player counts are the ones the server reports, so some large networks show unusual numbers.
+The card sends the server address to mcsrvstat.us, a third-party service that caches each result for 5 minutes. It ignores `proxy`, `headers` and `useCredentials`, which a public API rejects. For a Bedrock server, set `endpoint: https://api.mcsrvstat.us/bedrock/3`. Player counts are the ones the server reports, so some large networks show unusual numbers.
+
+Another status API works with `endpoint`, and with `mapping` where its fields differ from mcsrvstat.us. Each key is a field the card reads (`online`, `icon`, `players.online`, `players.max`, `software` and `version`), and its value is where that API keeps it. For example, [MCAPI.TR](https://mcapi.tr) caches each result for 1 minute and answers an offline server with a 404, which `successCodes` accepts.
+
+```yaml
+- name: "Minecraft"
+  type: "Minecraft"
+  host: "mc.example.com" # Add the port for a Bedrock server, such as "mc.example.com:19132".
+  endpoint: "https://mcapi.tr/api/v1/status"
+  successCodes: [200, 404]
+  mapping:
+    icon: "favicon"
+    version: "version.name"
+```
 
 ## Mylar
 
